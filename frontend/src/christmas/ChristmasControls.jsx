@@ -1,13 +1,14 @@
-import { Snowflake, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { useChristmas } from './ChristmasProvider';
 import { useFinance } from '../context/FinanceContext';
 
 /**
- * Floating, thumb-friendly 44x44px controls to toggle snow & mute/unmute Santa audio.
- * Positioned away from MobileNav and respecting safe-area insets.
+ * Single floating mute/unmute button for Santa's "Ho Ho Ho" sound.
+ * Snow is always-on during the season — no snow toggle button.
+ * Positioned 44×44 px; thumb-friendly; respects safe-area insets.
  */
 export default function ChristmasControls() {
-  const { snowEnabled, toggleSnow, soundMuted, toggleSoundMute } = useChristmas();
+  const { soundMuted, toggleSoundMute } = useChristmas();
   const { isLoggedIn } = useFinance();
 
   return (
@@ -20,20 +21,6 @@ export default function ChristmasControls() {
         left: 'max(0.75rem, env(safe-area-inset-left, 0px))',
       }}
     >
-      <button
-        type="button"
-        onClick={toggleSnow}
-        aria-label={snowEnabled ? 'Disable falling snow' : 'Enable falling snow'}
-        title={snowEnabled ? 'Snow On' : 'Snow Off'}
-        className={`w-11 h-11 rounded-full border shadow-lg flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-          snowEnabled
-            ? 'bg-[#C62828] text-white border-[#B71C1C]'
-            : 'bg-white text-[#5A4646] border-[#F0D0D0]'
-        }`}
-      >
-        <Snowflake className="w-5 h-5" />
-      </button>
-
       <button
         type="button"
         onClick={toggleSoundMute}

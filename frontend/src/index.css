@@ -160,3 +160,11 @@
 .theme-circular-ripple.active {
   transform: translate(-50%, -50%) scale(1);
 }
+
+/* ============================================================
+   Christmas Seasonal Theme
+   Loaded statically here (after Tailwind utilities) so our
+   body.christmas and html.dark body.christmas selectors always
+   win the cascade over Tailwind's utility classes.
+   ============================================================ */
+@import './christmas/christmas.css';

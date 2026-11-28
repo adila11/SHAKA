@@ -9,9 +9,7 @@ const GarlandStrip = lazy(() => import('./GarlandStrip'));
 
 const ChristmasContext = createContext({
   isChristmas: false,
-  snowEnabled: true,
   soundMuted: false,
-  toggleSnow: () => {},
   toggleSoundMute: () => {},
   config: CHRISTMAS_CONFIG,
 });
@@ -27,43 +25,20 @@ export function ChristmasProvider({ children }) {
     return isChristmasSeason(new Date());
   });
 
-  const [snowEnabled, setSnowEnabled] = useState(() => {
-    if (typeof localStorage === 'undefined') return true;
-    const saved = localStorage.getItem(CHRISTMAS_CONFIG.storageKeys.snowEnabled);
-    return saved === null ? true : saved === 'true';
-  });
-
   const [soundMuted, setSoundMuted] = useState(() => {
     if (typeof localStorage === 'undefined') return false;
-    const saved = localStorage.getItem(CHRISTMAS_CONFIG.storageKeys.soundMuted);
-    return saved === 'true';
+    return localStorage.getItem(CHRISTMAS_CONFIG.storageKeys.soundMuted) === 'true';
   });
-
-  const toggleSnow = useCallback(() => {
-    setSnowEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(CHRISTMAS_CONFIG.storageKeys.snowEnabled, String(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }, []);
 
   const toggleSoundMute = useCallback(() => {
     setSoundMuted((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(CHRISTMAS_CONFIG.storageKeys.soundMuted, String(next));
-      } catch {
-        // Ignore storage errors
-      }
+      try { localStorage.setItem(CHRISTMAS_CONFIG.storageKeys.soundMuted, String(next)); } catch { /* noop */ }
       return next;
     });
   }, []);
 
-  // Optional server season check when no preview/env override is active
+  // Optional server season check (falls back to device date on failure)
   useEffect(() => {
     const override = getChristmasOverride();
     if (override !== null) return;
@@ -77,51 +52,38 @@ export function ChristmasProvider({ children }) {
     fetch(`${apiBase}/season`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && typeof data.active === 'boolean') {
-          setIsChristmas(data.active);
-        }
+        if (data && typeof data.active === 'boolean') setIsChristmas(data.active);
       })
-      .catch(() => {
-        // Fall back silently to device date
-      });
+      .catch(() => {});
 
     return () => controller.abort();
   }, []);
 
-  // Apply body.christmas class, stylesheet, theme-color, favicon, and PWA manifest
+  // Apply body.christmas class, theme-color, favicon, PWA manifest
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    const iconLink = document.querySelector('link[rel="icon"]');
+    const metaTheme  = document.querySelector('meta[name="theme-color"]');
+    const iconLink   = document.querySelector('link[rel="icon"]');
     const manifestLink = document.querySelector('link[rel="manifest"]');
     let manifestBlobUrl = null;
 
     if (isChristmas) {
-      import('./christmas.css');
       document.body.classList.add('christmas');
       document.documentElement.classList.add('christmas');
 
-      if (metaTheme) {
-        metaTheme.setAttribute('content', CHRISTMAS_CONFIG.themeColor);
-      }
-      if (iconLink) {
-        iconLink.setAttribute('href', FESTIVE_FAVICON);
-      }
+      if (metaTheme)   metaTheme.setAttribute('content', CHRISTMAS_CONFIG.themeColor);
+      if (iconLink)    iconLink.setAttribute('href', FESTIVE_FAVICON);
 
       if (manifestLink) {
         fetch('/manifest.webmanifest')
           .then((r) => (r.ok ? r.json() : null))
           .then((manifest) => {
             if (!manifest) return;
-            const festiveManifest = {
-              ...manifest,
-              theme_color: CHRISTMAS_CONFIG.themeColor,
-              background_color: '#F5F9FF',
-            };
-            const blob = new Blob([JSON.stringify(festiveManifest)], {
-              type: 'application/manifest+json',
-            });
+            const blob = new Blob(
+              [JSON.stringify({ ...manifest, theme_color: CHRISTMAS_CONFIG.themeColor, background_color: '#F5F9FF' })],
+              { type: 'application/manifest+json' }
+            );
             manifestBlobUrl = URL.createObjectURL(blob);
             manifestLink.setAttribute('href', manifestBlobUrl);
           })
@@ -130,37 +92,20 @@ export function ChristmasProvider({ children }) {
     } else {
       document.body.classList.remove('christmas');
       document.documentElement.classList.remove('christmas');
-      if (metaTheme) {
-        metaTheme.setAttribute('content', CHRISTMAS_CONFIG.defaultThemeColor);
-      }
-      if (iconLink) {
-        iconLink.setAttribute('href', '/Logo.png');
-      }
-      if (manifestLink) {
-        manifestLink.setAttribute('href', '/manifest.webmanifest');
-      }
+      if (metaTheme)    metaTheme.setAttribute('content', CHRISTMAS_CONFIG.defaultThemeColor);
+      if (iconLink)     iconLink.setAttribute('href', '/Logo.png');
+      if (manifestLink) manifestLink.setAttribute('href', '/manifest.webmanifest');
     }
 
     return () => {
       document.body.classList.remove('christmas');
       document.documentElement.classList.remove('christmas');
-      if (manifestBlobUrl) {
-        URL.revokeObjectURL(manifestBlobUrl);
-      }
+      if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
     };
   }, [isChristmas]);
 
   return (
-    <ChristmasContext.Provider
-      value={{
-        isChristmas,
-        snowEnabled,
-        soundMuted,
-        toggleSnow,
-        toggleSoundMute,
-        config: CHRISTMAS_CONFIG,
-      }}
-    >
+    <ChristmasContext.Provider value={{ isChristmas, soundMuted, toggleSoundMute, config: CHRISTMAS_CONFIG }}>
       {children}
       {isChristmas && (
         <Suspense fallback={null}>
