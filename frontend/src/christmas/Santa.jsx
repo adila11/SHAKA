@@ -18,10 +18,12 @@ export default function Santa() {
   const { playHoHoHo } = useChristmasSound(soundMuted);
 
   const [visible, setVisible] = useState(false);
+  const [flightId, setFlightId] = useState(0);
   const hideTimerRef = useRef(null);
   const nextTimerRef = useRef(null);
 
   const showSanta = () => {
+    setFlightId((id) => id + 1);
     setVisible(true);
     playHoHoHo();
     clearTimeout(hideTimerRef.current);
@@ -29,7 +31,7 @@ export default function Santa() {
     hideTimerRef.current = setTimeout(() => setVisible(false), 10_000);
   };
 
-  // Initial appearance (login screen or first visit this session)
+  // Initial appearance (first visit this session)
   useEffect(() => {
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -40,8 +42,10 @@ export default function Santa() {
       CHRISTMAS_CONFIG.storageKeys.santaSeenSession
     );
     if (!seenSession) {
-      sessionStorage.setItem(CHRISTMAS_CONFIG.storageKeys.santaSeenSession, '1');
-      const t = setTimeout(showSanta, 1200);
+      const t = setTimeout(() => {
+        sessionStorage.setItem(CHRISTMAS_CONFIG.storageKeys.santaSeenSession, '1');
+        showSanta();
+      }, 1200);
       return () => clearTimeout(t);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,8 +81,7 @@ export default function Santa() {
       aria-hidden="true"
       className="xmas-sleigh-wrap"
       style={{ bottom: bottomOffset }}
-      /* re-mount to restart CSS animation each time */
-      key={Date.now()}
+      key={flightId}
     >
       {/* Speech bubble — appears via CSS animation delay */}
       <div className="xmas-sleigh-bubble">{CHRISTMAS_CONFIG.santaPhrase}</div>
