@@ -96,6 +96,23 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Season check endpoint (Nov 25 - Jan 1 inclusive)
+app.get('/api/season', (req, res) => {
+  const now = new Date();
+  const month = now.getMonth(); // 0-indexed: 0 = Jan, 10 = Nov, 11 = Dec
+  const day = now.getDate();
+  const active =
+    (month === 10 && day >= 25) ||
+    month === 11 ||
+    (month === 0 && day === 1);
+
+  res.status(200).json({
+    success: true,
+    active,
+    season: active ? 'christmas' : 'default',
+  });
+});
+
 // Apply rate limiters before auth routes
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth/refresh', loginLimiter);

@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { User, Eye, EyeOff, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useTheme } from '../context/ThemeContext';
+import { useChristmas } from '../christmas/ChristmasProvider';
 
 export default function LoginPage() {
   const { login, setCurrentScreen, sessionExpiryNotice } = useFinance();
   const { isDark } = useTheme();
+  const { isChristmas, config } = useChristmas();
 
   // Pure login state with completely empty credentials
   const [username, setUsername] = useState('');
@@ -62,6 +64,16 @@ export default function LoginPage() {
           <p className={`text-xs mt-1 ${isDark ? 'text-[#8a8a93]' : 'text-[#71717a]'}`}>
             Quiet Luxury Personal Finance & Ledger Vault
           </p>
+          {isChristmas && (
+            <div className="mt-3 space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C62828]/10 border border-[#C62828]/30 text-[#B71C1C] text-xs font-bold">
+                <span>🎄</span>
+                <span>{config.loginGreeting}</span>
+                <span>✨</span>
+              </div>
+              <div className="xmas-candy-divider" />
+            </div>
+          )}
         </div>
 
         {sessionExpiryNotice && (

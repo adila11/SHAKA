@@ -1,0 +1,266 @@
+/* ==========================================================================
+   SHAKA Christmas Seasonal Theme (Active Nov 25 – Jan 1)
+   Scoped strictly under body.christmas so zero styles leak outside the window.
+   ========================================================================== */
+
+body.christmas {
+  --xmas-red: #C62828;
+  --xmas-red-dark: #B71C1C;
+  --xmas-red-soft: rgba(198, 40, 40, 0.1);
+  --xmas-white: #FFFFFF;
+  --xmas-snow: #F5F9FF;
+  --xmas-surface: #FFFFFF;
+  --xmas-surface-elevated: #FFF5F5;
+  --xmas-nav-bottom: rgba(255, 255, 255, 0.97);
+  --xmas-border: #F0D0D0;
+  --xmas-text: #1A1A1D;
+  --xmas-text-muted: #5A4646;
+  --xmas-green: #1B5E20;
+  --xmas-gold: #FFD700;
+  --xmas-gold-text: #8A6500;
+
+  background-color: var(--xmas-snow) !important;
+  color: var(--xmas-text) !important;
+}
+
+/* When user selects the dark/black theme, soften white backgrounds to a subtle gray */
+html.dark body.christmas {
+  --xmas-snow: #E3E5EA;
+  --xmas-surface: #EDEFF3;
+  --xmas-surface-elevated: #E6E8ED;
+  --xmas-nav-bottom: rgba(237, 239, 243, 0.97);
+  --xmas-border: #D5C2C2;
+}
+
+/* Global Page & App Shell Backgrounds */
+body.christmas .bg-\[\#0e0e10\],
+body.christmas .bg-\[\#f6f5f2\] {
+  background-color: var(--xmas-snow) !important;
+  color: var(--xmas-text) !important;
+}
+
+body.christmas .bg-\[\#0e0e10\]\/95,
+body.christmas .bg-\[\#f6f5f2\]\/95 {
+  background-color: rgba(198, 40, 40, 0.96) !important;
+  color: var(--xmas-white) !important;
+}
+
+/* Card & Surface Containers (Snow-capped white cards) */
+body.christmas .bg-\[\#17171a\],
+body.christmas .bg-\[\#17171a\]\/95,
+body.christmas .bg-\[\#1f1f24\],
+body.christmas .bg-\[\#202024\],
+body.christmas .bg-white,
+body.christmas .bg-white\/95,
+body.christmas .bg-\[\#f0eee9\] {
+  background-color: var(--xmas-surface) !important;
+  color: var(--xmas-text) !important;
+}
+
+/* Snow-capped effect on main cards */
+body.christmas main .rounded-3xl.border,
+body.christmas main .rounded-2xl.border {
+  border-color: var(--xmas-border) !important;
+  box-shadow:
+    inset 0 3px 0 0 rgba(255, 255, 255, 0.95),
+    0 10px 25px -8px rgba(183, 28, 28, 0.1) !important;
+}
+
+/* Borders */
+body.christmas .border-\[\#26262b\],
+body.christmas .border-\[\#26262b\]\/80,
+body.christmas .border-\[\#26262b\]\/50,
+body.christmas .border-\[\#e5e3dc\] {
+  border-color: var(--xmas-border) !important;
+}
+
+/* Typography (WCAG AA contrast on snow white & white cards) */
+body.christmas .text-\[\#e8e8ea\],
+body.christmas .text-\[\#18181b\] {
+  color: var(--xmas-text) !important;
+}
+
+body.christmas .text-\[\#8a8a93\],
+body.christmas .text-\[\#71717a\],
+body.christmas .text-\[\#52525a\],
+body.christmas .text-\[\#a1a1aa\] {
+  color: var(--xmas-text-muted) !important;
+}
+
+/* Accent Gold -> Christmas Red */
+body.christmas .text-\[\#c9b27c\] {
+  color: var(--xmas-red-dark) !important;
+}
+
+body.christmas .bg-\[\#c9b27c\],
+body.christmas .from-\[\#c9b27c\] {
+  background-color: var(--xmas-red) !important;
+  --tw-gradient-from: var(--xmas-red) !important;
+  --tw-gradient-to: var(--xmas-red-dark) !important;
+  color: var(--xmas-white) !important;
+}
+
+body.christmas .to-\[\#a68d55\],
+body.christmas .to-\[\#917d50\] {
+  --tw-gradient-to: var(--xmas-red-dark) !important;
+}
+
+body.christmas .hover\:bg-\[\#bba46e\]:hover {
+  background-color: var(--xmas-red-dark) !important;
+}
+
+/* Ensure text inside red primary buttons/badges stays crisp white */
+body.christmas .bg-\[\#c9b27c\].text-neutral-950,
+body.christmas .from-\[\#c9b27c\].text-neutral-950,
+body.christmas .bg-\[\#c9b27c\] .text-neutral-950 {
+  color: var(--xmas-white) !important;
+}
+
+body.christmas .bg-\[\#c9b27c\]\/15,
+body.christmas .bg-\[\#c9b27c\]\/10 {
+  background-color: var(--xmas-red-soft) !important;
+}
+
+body.christmas .border-\[\#c9b27c\]\/30,
+body.christmas .border-\[\#c9b27c\]\/40,
+body.christmas .focus\:border-\[\#c9b27c\]:focus {
+  border-color: var(--xmas-red) !important;
+}
+
+body.christmas .accent-\[\#c9b27c\] {
+  accent-color: var(--xmas-red) !important;
+}
+
+/* Inputs & Textareas (high contrast on white/soft-gray) */
+body.christmas input:not([type="checkbox"]):not([type="radio"]),
+body.christmas select,
+body.christmas textarea {
+  background-color: var(--xmas-surface) !important;
+  color: var(--xmas-text) !important;
+  border-color: var(--xmas-border) !important;
+}
+
+body.christmas input:not([type="checkbox"]):not([type="radio"]):focus,
+body.christmas select:focus,
+body.christmas textarea:focus {
+  border-color: var(--xmas-red) !important;
+  box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.15) !important;
+}
+
+/* Top Sticky Navbar: Festive Red Header with White Text */
+body.christmas header.sticky {
+  background-color: var(--xmas-red) !important;
+  border-bottom-color: var(--xmas-red-dark) !important;
+  color: var(--xmas-white) !important;
+}
+
+body.christmas header.sticky .text-\[\#e8e8ea\],
+body.christmas header.sticky .text-\[\#18181b\],
+body.christmas header.sticky .text-\[\#8a8a93\] {
+  color: var(--xmas-white) !important;
+}
+
+body.christmas header.sticky .text-\[\#c9b27c\] {
+  color: var(--xmas-gold) !important;
+}
+
+body.christmas header.sticky nav {
+  background-color: rgba(183, 28, 28, 0.55) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+body.christmas header.sticky nav button:not(.bg-\[\#c9b27c\]) {
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+body.christmas header.sticky nav button:not(.bg-\[\#c9b27c\]):hover {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  color: var(--xmas-white) !important;
+}
+
+body.christmas header.sticky nav button.bg-\[\#c9b27c\] {
+  background-color: var(--xmas-white) !important;
+  color: var(--xmas-red-dark) !important;
+}
+
+/* Header Quick Add Expense Button */
+body.christmas header.sticky button.from-\[\#c9b27c\] {
+  background: var(--xmas-white) !important;
+  color: var(--xmas-red-dark) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Mobile Floating Bottom Navigation */
+body.christmas nav.fixed.bottom-0 {
+  background-color: var(--xmas-nav-bottom) !important;
+  border-top-color: var(--xmas-border) !important;
+  box-shadow: 0 -6px 20px -4px rgba(183, 28, 28, 0.12) !important;
+}
+
+/* Skeleton Shimmer in Christmas Theme */
+body.christmas .skeleton-shimmer-dark,
+body.christmas .skeleton-shimmer-light {
+  background: linear-gradient(
+    90deg,
+    #fff5f5 0%,
+    #fde4e4 35%,
+    #fbd2d2 50%,
+    #fde4e4 65%,
+    #fff5f5 100%
+  ) !important;
+  background-size: 200% 100% !important;
+}
+
+/* Candy-cane divider utility */
+.xmas-candy-divider {
+  height: 4px;
+  width: 100%;
+  border-radius: 9999px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #C62828,
+    #C62828 10px,
+    #FFFFFF 10px,
+    #FFFFFF 20px,
+    #1B5E20 20px,
+    #1B5E20 24px
+  );
+  opacity: 0.9;
+}
+
+/* Garland / String Lights Strip under header */
+.xmas-garland-strip {
+  width: 100%;
+  height: 18px;
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  background: linear-gradient(to bottom, rgba(27, 94, 32, 0.22), transparent);
+}
+
+@keyframes xmasTwinkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+}
+
+.xmas-bulb {
+  width: 8px;
+  height: 11px;
+  border-radius: 50% 50% 60% 60%;
+  margin-top: 2px;
+  animation: xmasTwinkle 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-bulb {
+    animation: none;
+  }
+}

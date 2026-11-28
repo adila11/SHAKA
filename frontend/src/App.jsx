@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { PWAProvider } from './context/PWAContext';
+import { ChristmasProvider } from './christmas/ChristmasProvider';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import ResponsiveLayout from './components/layout/ResponsiveLayout';
 import AccessCodePromptModal from './components/modals/AccessCodePromptModal';
@@ -242,7 +243,9 @@ export default function App() {
           <ToastProvider>
             <FinanceProvider>
               <PWAProvider>
-                <PageRouter />
+                <ChristmasProvider>
+                  <PageRouter />
+                </ChristmasProvider>
               </PWAProvider>
             </FinanceProvider>
           </ToastProvider>
