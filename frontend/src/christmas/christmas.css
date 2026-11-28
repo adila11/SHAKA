@@ -63,9 +63,16 @@ body.christmas .bg-\[\#f0eee9\] {
   color: var(--xmas-text) !important;
 }
 
-/* Catch-all for any dark-hex background not listed above */
-body.christmas [class*="bg-[#0"],
-body.christmas [class*="bg-[#1"] {
+/* Catch-all for any dark-hex app surface not listed above (avoid #1B5E20 green) */
+body.christmas [class*="bg-[#0e"],
+body.christmas [class*="bg-[#0a"],
+body.christmas [class*="bg-[#11"],
+body.christmas [class*="bg-[#12"],
+body.christmas [class*="bg-[#17"],
+body.christmas [class*="bg-[#18"],
+body.christmas [class*="bg-[#1a"],
+body.christmas [class*="bg-[#1f"],
+body.christmas [class*="bg-[#20"] {
   background-color: var(--xmas-surface) !important;
 }
 
@@ -107,6 +114,24 @@ body.christmas .text-\[\#71717a\],
 body.christmas .text-\[\#52525a\],
 body.christmas .text-\[\#a1a1aa\] {
   color: var(--xmas-text-muted) !important;
+}
+
+/* Light-theme WCAG AA contrast fixes for status & modal close colors on white */
+html:not(.dark) body.christmas .text-\[\#8fb39a\] {
+  color: #1B5E20 !important;
+}
+
+html:not(.dark) body.christmas .text-\[\#d4a359\] {
+  color: #8C5300 !important;
+}
+
+html:not(.dark) body.christmas .text-\[\#d97070\] {
+  color: #B71C1C !important;
+}
+
+html:not(.dark) body.christmas main .hover\:text-white:hover,
+html:not(.dark) body.christmas [role="dialog"] .hover\:text-white:hover {
+  color: var(--xmas-text) !important;
 }
 
 /* Catch-all text colors that use hardcoded hex */
@@ -271,9 +296,16 @@ html.dark body.christmas .bg-\[\#f6f5f2\] {
   color: var(--xmas-text) !important;
 }
 
-/* Dark: catch-all – any class with a hex fragment that starts like a dark or light shade */
-html.dark body.christmas [class*="bg-[#0"],
-html.dark body.christmas [class*="bg-[#1"],
+/* Dark: catch-all – app dark & light hexes (never clobber #1B5E20 green or red buttons) */
+html.dark body.christmas [class*="bg-[#0e"],
+html.dark body.christmas [class*="bg-[#0a"],
+html.dark body.christmas [class*="bg-[#11"],
+html.dark body.christmas [class*="bg-[#12"],
+html.dark body.christmas [class*="bg-[#17"],
+html.dark body.christmas [class*="bg-[#18"],
+html.dark body.christmas [class*="bg-[#1a"],
+html.dark body.christmas [class*="bg-[#1f"],
+html.dark body.christmas [class*="bg-[#20"],
 html.dark body.christmas [class*="bg-[#f"],
 html.dark body.christmas [class*="bg-white"] {
   background-color: var(--xmas-surface) !important;
@@ -332,17 +364,18 @@ html.dark body.christmas .from-\[\#c9b27c\] {
   color: #FFFFFF !important;
 }
 
-/* Dark: Elevated surfaces (modals, dropdowns, bottom sheets) */
-html.dark body.christmas .rounded-3xl,
-html.dark body.christmas .rounded-2xl,
-html.dark body.christmas .rounded-xl {
-  background-color: #121930 !important;
-}
-
-/* But keep the header its festive red */
+/* Keep the header its festive red */
 html.dark body.christmas header.sticky {
   background-color: var(--xmas-red) !important;
   color: #FFFFFF !important;
+}
+
+/* Header action buttons (Bell, Theme toggle): translucent dark-red pill so gold/white icons stay high-contrast in both Light & Dark */
+body.christmas header.sticky button.bg-\[\#17171a\],
+html.dark body.christmas header.sticky button.bg-\[\#17171a\] {
+  background-color: rgba(183, 28, 28, 0.6) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  color: var(--xmas-white) !important;
 }
 
 /* Dark cards / panels extra shadow */
