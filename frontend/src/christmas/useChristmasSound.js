@@ -2,116 +2,111 @@ import { useRef, useEffect, useCallback } from 'react';
 import { CHRISTMAS_CONFIG } from './config';
 
 /**
- * Reliable audio hook for iOS Safari, Android Chrome, and Desktop browsers.
- *
- * Fixes:
- * - If Santa triggers before the user's first tap (browser blocks autoplay),
- *   queues `pendingPlayRef` so the first tap/click immediately starts playback.
- * - Keeps gesture listeners active until `play()` actually resolves (some
- *   browsers reject `touchstart` and require `click`/`touchend`).
- * - Immediately pauses audio when `isMuted` becomes true.
+ * Background Christmas song hook:
+ * - Loops continuously (`audio.loop = true`).
+ * - Attempts to play immediately when the app opens (if not muted).
+ * - If the browser blocks unmuted autoplay on load, starts automatically on the
+ *   first user interaction (tap, click, or key press).
+ * - Pauses immediately on mute and resumes cleanly on unmute.
  *
  * @param {boolean} isMuted
  */
 export function useChristmasSound(isMuted) {
   const audioRef = useRef(null);
-  const unlockedRef = useRef(false);
-  const unlockingRef = useRef(false);
-  const pendingPlayRef = useRef(false);
   const isMutedRef = useRef(isMuted);
-  const prevMutedRef = useRef(isMuted);
-
   isMutedRef.current = isMuted;
 
-  const getAudio = () => {
+  const getAudio = useCallback(() => {
     if (audioRef.current) return audioRef.current;
     const a = new Audio(CHRISTMAS_CONFIG.audioSrc);
+    a.loop = true;
     a.preload = 'auto';
     a.volume = 0.65;
     audioRef.current = a;
     return a;
-  };
-
-  // Pause immediately when muted; resume/play queued audio when unmuted
-  useEffect(() => {
-    const a = audioRef.current;
-    if (isMuted && a && !a.paused) {
-      a.pause();
-    } else if (!isMuted && prevMutedRef.current && pendingPlayRef.current) {
-      pendingPlayRef.current = false;
-      const target = getAudio();
-      target.currentTime = 0;
-      target.play().catch(() => {});
-    }
-    prevMutedRef.current = isMuted;
-  }, [isMuted]);
-
-  // Unlock audio on first valid user gesture
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const cleanup = () => {
-      window.removeEventListener('touchend', unlock);
-      window.removeEventListener('pointerup', unlock);
-      window.removeEventListener('click', unlock);
-      window.removeEventListener('keydown', unlock);
-    };
-
-    const unlock = async () => {
-      if (unlockedRef.current || unlockingRef.current) return;
-      unlockingRef.current = true;
-      try {
-        const a = getAudio();
-        const shouldPlayNow = pendingPlayRef.current && !isMutedRef.current;
-        const p = a.play();
-        if (p) await p;
-        unlockedRef.current = true;
-        cleanup();
-
-        if (shouldPlayNow) {
-          pendingPlayRef.current = false;
-        } else {
-          a.pause();
-          a.currentTime = 0;
-        }
-      } catch {
-        // Keep listeners attached until a valid activation gesture succeeds
-      } finally {
-        unlockingRef.current = false;
-      }
-    };
-
-    window.addEventListener('touchend', unlock, { passive: true });
-    window.addEventListener('pointerup', unlock, { passive: true });
-    window.addEventListener('click', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
-
-    return cleanup;
   }, []);
 
-  const playHoHoHo = useCallback(() => {
-    if (isMutedRef.current) {
-      pendingPlayRef.current = true;
-      return;
-    }
-
+  const play = useCallback(() => {
     try {
       const a = getAudio();
-      a.currentTime = 0;
       const p = a.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          unlockedRef.current = true;
-          pendingPlayRef.current = false;
-        }).catch(() => {
-          // Browser blocked autoplay before user gesture; play on first tap
-          pendingPlayRef.current = true;
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Autoplay blocked until user gesture; gesture listener will start it
         });
       }
     } catch {
-      pendingPlayRef.current = true;
+      // Ignore audio errors
+    }
+  }, [getAudio]);
+
+  const pause = useCallback(() => {
+    try {
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
+    } catch {
+      // Ignore audio errors
     }
   }, []);
 
-  return { playHoHoHo };
+  // Auto-play on web open + gesture fallback if browser blocks autoplay
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const a = getAudio();
+    let started = false;
+
+    const cleanup = () => {
+      window.removeEventListener('touchend', tryStartOnGesture);
+      window.removeEventListener('pointerup', tryStartOnGesture);
+      window.removeEventListener('click', tryStartOnGesture);
+      window.removeEventListener('keydown', tryStartOnGesture);
+    };
+
+    const tryStartOnGesture = () => {
+      if (started || isMutedRef.current) return;
+      const p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          started = true;
+          cleanup();
+        }).catch(() => {});
+      } else {
+        started = true;
+        cleanup();
+      }
+    };
+
+    if (!isMutedRef.current) {
+      const p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          started = true;
+        }).catch(() => {
+          // Blocked by browser autoplay policy; start on first tap/click/key
+          window.addEventListener('touchend', tryStartOnGesture, { passive: true });
+          window.addEventListener('pointerup', tryStartOnGesture, { passive: true });
+          window.addEventListener('click', tryStartOnGesture, { passive: true });
+          window.addEventListener('keydown', tryStartOnGesture, { passive: true });
+        });
+      }
+    }
+
+    return () => {
+      cleanup();
+      a.pause();
+    };
+  }, [getAudio]);
+
+  // Sync mute/unmute state with audio playback
+  useEffect(() => {
+    if (isMuted) {
+      pause();
+    } else {
+      play();
+    }
+  }, [isMuted, play, pause]);
+
+  return { play, pause };
 }

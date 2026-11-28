@@ -1,7 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useChristmas } from './ChristmasProvider';
 import { CHRISTMAS_CONFIG } from './config';
-import { useChristmasSound } from './useChristmasSound';
 import { useFinance } from '../context/FinanceContext';
 
 /**
@@ -13,9 +11,7 @@ import { useFinance } from '../context/FinanceContext';
  * - Reappears occasionally every 3-5 minutes.
  */
 export default function Santa() {
-  const { soundMuted } = useChristmas();
   const { isLoggedIn } = useFinance();
-  const { playHoHoHo } = useChristmasSound(soundMuted);
 
   const [visible, setVisible] = useState(false);
   const [flightId, setFlightId] = useState(0);
@@ -25,7 +21,6 @@ export default function Santa() {
   const showSanta = () => {
     setFlightId((id) => id + 1);
     setVisible(true);
-    playHoHoHo();
     clearTimeout(hideTimerRef.current);
     // flyby takes 9 s; unmount after 10 s
     hideTimerRef.current = setTimeout(() => setVisible(false), 10_000);

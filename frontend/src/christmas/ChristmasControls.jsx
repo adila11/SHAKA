@@ -1,15 +1,27 @@
 import { Volume2, VolumeX } from 'lucide-react';
 import { useChristmas } from './ChristmasProvider';
 import { useFinance } from '../context/FinanceContext';
+import { useChristmasSound } from './useChristmasSound';
 
 /**
- * Single floating mute/unmute button for Santa's "Ho Ho Ho" sound.
+ * Single floating mute/unmute button for the looping Christmas song.
  * Snow is always-on during the season — no snow toggle button.
  * Positioned 44×44 px; thumb-friendly; respects safe-area insets.
  */
 export default function ChristmasControls() {
   const { soundMuted, toggleSoundMute } = useChristmas();
   const { isLoggedIn } = useFinance();
+  const { play, pause } = useChristmasSound(soundMuted);
+
+  const handleToggle = () => {
+    if (soundMuted) {
+      // Call play() synchronously inside click handler for iOS Safari support
+      play();
+    } else {
+      pause();
+    }
+    toggleSoundMute();
+  };
 
   return (
     <div
@@ -23,8 +35,8 @@ export default function ChristmasControls() {
     >
       <button
         type="button"
-        onClick={toggleSoundMute}
-        aria-label={soundMuted ? 'Unmute Santa sound' : 'Mute Santa sound'}
+        onClick={handleToggle}
+        aria-label={soundMuted ? 'Unmute Christmas music' : 'Mute Christmas music'}
         title={soundMuted ? 'Sound Muted' : 'Sound On'}
         className={`w-11 h-11 rounded-full border shadow-lg flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
           !soundMuted
