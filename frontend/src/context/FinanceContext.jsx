@@ -143,6 +143,7 @@ export function FinanceProvider({ children }) {
     if (typeof document !== 'undefined') {
       document.cookie = 'refreshToken=; Max-Age=0; path=/; SameSite=Lax';
     }
+    setSessionInfo(null);
   }, []);
 
   // Listen for Token Expiration & Session Inactivity Expiration
@@ -1086,7 +1087,11 @@ export function FinanceProvider({ children }) {
         }
         if (res.sessionExpiresAt) {
           localStorage.setItem('shaka_session_expires_at', res.sessionExpiresAt);
+          setSessionInfo({ expiresAt: res.sessionExpiresAt, accessCodeUnlockedUntil: null });
+        } else {
+          setSessionInfo(null);
         }
+        localStorage.removeItem('shaka_access_code_unlocked_until');
         if (res.user) {
           setCurrentUser(res.user);
           setIsAccessCodeEnabled(Boolean(res.user.accessCodeEnabled));
@@ -1133,7 +1138,11 @@ export function FinanceProvider({ children }) {
         }
         if (res.sessionExpiresAt) {
           localStorage.setItem('shaka_session_expires_at', res.sessionExpiresAt);
+          setSessionInfo({ expiresAt: res.sessionExpiresAt, accessCodeUnlockedUntil: null });
+        } else {
+          setSessionInfo(null);
         }
+        localStorage.removeItem('shaka_access_code_unlocked_until');
         if (res.user) {
           setCurrentUser(res.user);
           setIsAccessCodeEnabled(false);
