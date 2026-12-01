@@ -13,7 +13,7 @@ import { formatCurrency } from '../data/financeData';
 export default function DashboardPage() {
   const {
     currentUser,
-    transactions,
+    currentMonthTransactions,
     budgetCategories,
     totalSpent,
     monthlyLimit,
@@ -29,7 +29,7 @@ export default function DashboardPage() {
   } = useFinance();
   const { isDark } = useTheme();
 
-  const recentTransactions = transactions.slice(0, 5);
+  const recentTransactions = (currentMonthTransactions || []).slice(0, 5);
 
   return (
     <div className="space-y-6 w-full">

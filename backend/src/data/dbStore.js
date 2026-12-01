@@ -463,11 +463,18 @@ export const dbStore = {
     },
   },
 
-  // BUDGET CATEGORIES (DYNAMIC AGGREGATION FROM SHARED TRANSACTIONS)
+  // BUDGET CATEGORIES (DYNAMIC AGGREGATION FROM CURRENT MONTH TRANSACTIONS)
   budget: {
     getCategories: async () => {
+      const now = new Date();
+      const targetYear = now.getFullYear();
+      const targetMonth = now.getMonth();
+      const shortMonth = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][targetMonth];
+      const paddedMonth = String(targetMonth + 1).padStart(2, '0');
+      const monthDateRegex = new RegExp(`^(?:${shortMonth}\\b.*\\b${targetYear}|${targetYear}-${paddedMonth}-)`, 'i');
+
       if (isDbConnected()) {
-        // Dynamic aggregation joining BudgetCategory with shared expense transactions
+        // Dynamic aggregation joining BudgetCategory with current-month expense transactions only
         const aggregated = await BudgetCategory.aggregate([
           {
             $lookup: {
@@ -479,6 +486,12 @@ export const dbStore = {
                     $expr: {
                       $and: [
                         { $ne: ['$type', 'income'] }, // expense transactions
+                        {
+                          $or: [
+                            { $regexMatch: { input: { $ifNull: ['$fullDate', ''] }, regex: monthDateRegex } },
+                            { $regexMatch: { input: { $ifNull: ['$date', ''] }, regex: monthDateRegex } },
+                          ],
+                        },
                         {
                           $or: [
                             { $eq: [{ $toLower: '$category' }, '$$catName'] },
@@ -558,9 +571,11 @@ export const dbStore = {
         });
       }
 
-      // In-memory memory mirror dynamic calculation
+      // In-memory memory mirror dynamic calculation (current month only)
       const categories = [...memState.budgetCategories];
-      const expenseTxs = memState.transactions.filter(t => t.type !== 'income');
+      const expenseTxs = memState.transactions.filter(
+        t => t.type !== 'income' && (monthDateRegex.test(t.fullDate || '') || monthDateRegex.test(t.date || ''))
+      );
 
       return categories
         .map(cat => {

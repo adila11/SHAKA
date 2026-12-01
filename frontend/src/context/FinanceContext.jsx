@@ -8,6 +8,7 @@ import {
   sortTransactionsNewestFirst,
   isTransactionToday,
   deduplicateTransactions,
+  getTxCalendarTimestamp,
 } from '../utils/transactionUtils';
 
 const FinanceContext = createContext();
@@ -586,6 +587,7 @@ export function FinanceProvider({ children }) {
 
   const {
     currentYear,
+    currentMonth,
     currentDay,
     monthName,
     shortMonth,
@@ -594,12 +596,22 @@ export function FinanceProvider({ children }) {
     daysRemaining,
   } = dateMetrics;
 
-  // Derived shared financial metrics computed from the complete shared ledger
+  // Strictly restrict Dashboard & Budget Planner metrics to the current calendar month
+  const currentMonthTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const ts = getTxCalendarTimestamp(t);
+      if (!ts) return false;
+      const d = new Date(ts);
+      return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+    });
+  }, [transactions, currentYear, currentMonth]);
+
+  // Derived shared financial metrics computed for the current month
   const totalIncome = useMemo(() => {
-    return transactions
+    return currentMonthTransactions
       .filter(t => t.type === 'income')
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  }, [transactions]);
+  }, [currentMonthTransactions]);
 
   // Derive total monthly budget limit as the combined total of all individual category spend limits
   const monthlyLimit = useMemo(() => {
@@ -610,23 +622,48 @@ export function FinanceProvider({ children }) {
   }, [budgetCategories, monthlyLimitState]);
 
   const totalExpense = useMemo(() => {
-    return transactions
+    return currentMonthTransactions
       .filter(t => t.type !== 'income')
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  }, [transactions]);
+  }, [currentMonthTransactions]);
 
-  // Total spent across the shared ledger.
-  // The spend limit is all category spend limits together, and total spent reflects all category spending combined
+  // Recompute per-category spending strictly from the current month's transactions
+  const currentMonthBudgetCategories = useMemo(() => {
+    const monthExpenses = currentMonthTransactions.filter(t => t.type !== 'income');
+    return budgetCategories.map((cat) => {
+      const catName = (cat.category || cat.name || '').toLowerCase();
+      const matching = monthExpenses.filter(
+        t => (t.category && t.category.toLowerCase() === catName) || t.categoryId === cat.id || (cat._id && t.categoryId === cat._id)
+      );
+      const spent = matching.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      const limit = Number(cat.limit || 0);
+      const remaining = limit - spent;
+      const percentage = limit > 0 ? Number(((spent / limit) * 100).toFixed(1)) : 0;
+      let status = 'Healthy';
+      let statusColor = '#8fb39a';
+      if (percentage >= 100) {
+        status = 'Exceeded';
+        statusColor = '#d97070';
+      } else if (percentage >= 80) {
+        status = 'Warning';
+        statusColor = '#d4a359';
+      }
+      return {
+        ...cat,
+        spent,
+        remaining,
+        percentage,
+        status,
+        statusColor,
+        transactionCount: matching.length,
+      };
+    });
+  }, [budgetCategories, currentMonthTransactions]);
+
+  // Total spent for the current month only (resets to 0 on a new month)
   const totalSpent = useMemo(() => {
-    const categorySpentSum = budgetCategories.reduce(
-      (sum, cat) => sum + Number(cat.spent || 0),
-      0
-    );
-    if (categorySpentSum > 0 && totalExpense === 0) {
-      return categorySpentSum;
-    }
-    return totalExpense > 0 ? totalExpense : categorySpentSum;
-  }, [totalExpense, budgetCategories]);
+    return totalExpense;
+  }, [totalExpense]);
 
   const balance = useMemo(() => {
     return totalIncome - totalExpense;
@@ -652,10 +689,10 @@ export function FinanceProvider({ children }) {
     return transactions.filter(t => isTransactionToday(t)).length;
   }, [transactions]);
 
-  // Category breakdown for charts and budget calculations
+  // Category breakdown for charts and budget calculations (current month only)
   const categoryTotals = useMemo(() => {
     const totals = {};
-    transactions
+    currentMonthTransactions
       .filter(t => t.type !== 'income')
       .forEach(t => {
         if (t.category) {
@@ -1408,7 +1445,8 @@ export function FinanceProvider({ children }) {
         logout,
         updateProfile,
         transactions,
-        budgetCategories,
+        currentMonthTransactions,
+        budgetCategories: currentMonthBudgetCategories,
         availableCategories,
         monthlyLimit,
         setMonthlyLimit,
