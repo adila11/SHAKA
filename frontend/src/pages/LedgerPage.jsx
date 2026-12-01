@@ -6,14 +6,38 @@ import { useFinance } from '../context/FinanceContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatCurrency } from '../data/financeData';
 import { useSearchParams } from '../router/routerUtils';
-import { sortTransactionsNewestFirst } from '../utils/transactionUtils';
+import { sortTransactionsNewestFirst, getTxCalendarTimestamp } from '../utils/transactionUtils';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function LedgerPage() {
-  const { transactions, totalSpent, setCurrentScreen, availableCategories, isLoading, shortMonth, currentYear } = useFinance();
+  const { transactions, setCurrentScreen, availableCategories, isLoading } = useFinance();
   const { isDark } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [selectedMonth, setSelectedMonth] = useState(() => `${shortMonth || 'Nov'} ${currentYear || 2026}`);
+  // Default strictly to the current calendar month & year
+  const [selectedPeriod, setSelectedPeriod] = useState(() => {
+    const now = new Date();
+    return { month: now.getMonth(), year: now.getFullYear() };
+  });
+
+  const selectedMonthLabel = `${SHORT_MONTHS[selectedPeriod.month]} ${selectedPeriod.year}`;
+
+  const handlePrevMonth = () => {
+    setSelectedPeriod((prev) =>
+      prev.month === 0
+        ? { month: 11, year: prev.year - 1 }
+        : { month: prev.month - 1, year: prev.year }
+    );
+  };
+
+  const handleNextMonth = () => {
+    setSelectedPeriod((prev) =>
+      prev.month === 11
+        ? { month: 0, year: prev.year + 1 }
+        : { month: prev.month + 1, year: prev.year }
+    );
+  };
 
   // Derived state directly from URL query parameters (single source of truth)
   const searchQuery = searchParams.get('search') || '';
@@ -33,8 +57,23 @@ export default function LedgerPage() {
     setSearchParams(nextParams, { replace: true });
   };
 
+  // 1. Restrict strictly to the selected month
+  const monthTransactions = useMemo(() => {
+    return transactions.filter((tx) => {
+      const ts = getTxCalendarTimestamp(tx);
+      if (!ts) return false;
+      const d = new Date(ts);
+      return d.getFullYear() === selectedPeriod.year && d.getMonth() === selectedPeriod.month;
+    });
+  }, [transactions, selectedPeriod]);
+
+  const monthTotal = useMemo(() => {
+    return monthTransactions.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+  }, [monthTransactions]);
+
+  // 2. Apply search & category filters within the selected month, sorted newest-first
   const filteredTransactions = useMemo(() => {
-    const list = transactions.filter((tx) => {
+    const list = monthTransactions.filter((tx) => {
       const matchesSearch =
         tx.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
         tx.category.toLowerCase().includes(searchQuery.toLowerCase());
@@ -42,7 +81,11 @@ export default function LedgerPage() {
       return matchesSearch && matchesCategory;
     });
     return sortTransactionsNewestFirst(list);
-  }, [transactions, searchQuery, selectedCategory]);
+  }, [monthTransactions, searchQuery, selectedCategory]);
+
+  const filteredTotal = useMemo(() => {
+    return filteredTransactions.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+  }, [filteredTransactions]);
 
   return (
     <div className="space-y-6 w-full">
@@ -68,7 +111,8 @@ export default function LedgerPage() {
             >
               <button
                 type="button"
-                onClick={() => setSelectedMonth('Oct 2026')}
+                onClick={handlePrevMonth}
+                aria-label="Previous month"
                 className={`p-1 rounded-lg cursor-pointer ${
                   isDark ? 'text-[#8a8a93] hover:text-[#e8e8ea]' : 'text-[#71717a] hover:text-[#18181b]'
                 }`}
@@ -76,11 +120,12 @@ export default function LedgerPage() {
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <span className={`text-xs font-bold px-2 ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
-                {selectedMonth}
+                {selectedMonthLabel}
               </span>
               <button
                 type="button"
-                onClick={() => setSelectedMonth('Nov 2026')}
+                onClick={handleNextMonth}
+                aria-label="Next month"
                 className={`p-1 rounded-lg cursor-pointer ${
                   isDark ? 'text-[#8a8a93] hover:text-[#e8e8ea]' : 'text-[#71717a] hover:text-[#18181b]'
                 }`}
@@ -96,10 +141,10 @@ export default function LedgerPage() {
               }`}
             >
               <span className="text-[11px] uppercase tracking-wider font-semibold text-[#8a8a93]">
-                Total:
+                {selectedMonthLabel} Total:
               </span>
               <span className="text-sm font-extrabold font-mono text-[#c9b27c]">
-                {isLoading ? <Skeleton className="w-16 h-4" /> : formatCurrency(totalSpent)}
+                {isLoading ? <Skeleton className="w-16 h-4" /> : formatCurrency(monthTotal)}
               </span>
             </div>
 
@@ -149,7 +194,7 @@ export default function LedgerPage() {
                   : 'bg-[#f6f5f2] border-[#e5e3dc] text-[#71717a] hover:text-[#18181b]'
               }`}
             >
-              All ({transactions.length})
+              All ({monthTransactions.length})
             </button>
             {availableCategories.map((cat) => (
               <button
@@ -211,7 +256,7 @@ export default function LedgerPage() {
               ) : filteredTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-xs text-[#8a8a93]">
-                    No transactions match your search filter.
+                    No transactions found for {selectedMonthLabel}.
                   </td>
                 </tr>
               ) : (
@@ -260,7 +305,7 @@ export default function LedgerPage() {
               Total Expenditure
             </span>
             <span className="text-xl font-extrabold font-mono text-[#c9b27c]">
-              {isLoading ? <Skeleton className="w-24 h-6" /> : formatCurrency(totalSpent)}
+              {isLoading ? <Skeleton className="w-24 h-6" /> : formatCurrency(filteredTotal)}
             </span>
           </div>
         </div>

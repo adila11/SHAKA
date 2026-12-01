@@ -42,7 +42,7 @@ export const login = async (req, res, next) => {
     // Create unique Session ID for this authenticated session
     const sessionId = crypto.randomUUID();
     const now = new Date();
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // Primary 24-hour sliding session
+    const expiresAt = new Date(now.getTime() + config.sessionInactivityMs); // Primary 24-hour sliding session
 
     // Generate 24-hour Access Token
     const token = jwt.sign(
@@ -54,7 +54,7 @@ export const login = async (req, res, next) => {
         type: 'access',
       },
       config.jwtSecret,
-      { expiresIn: '24h', algorithm: config.jwtAlgorithm }
+      { expiresIn: config.jwtAccessExpiresIn, algorithm: config.jwtAlgorithm }
     );
 
     // Generate 24-hour Refresh Token
@@ -67,7 +67,7 @@ export const login = async (req, res, next) => {
         type: 'refresh',
       },
       config.jwtRefreshSecret,
-      { expiresIn: '24h', algorithm: config.jwtAlgorithm }
+      { expiresIn: config.jwtRefreshExpiresIn, algorithm: config.jwtAlgorithm }
     );
 
     // Secondary Security: Access Code 1-Hour Lock determination
@@ -87,13 +87,13 @@ export const login = async (req, res, next) => {
       expiresAt,
       revoked: false,
       deviceInfo: req.headers?.['user-agent'] || 'Web Browser',
-      accessCodeUnlockedUntil: null,
+      accessCodeUnlockedUntil: new Date(0),
     };
 
-    await dbStore.users.addSession(user.username, sessionData);
+    await dbStore.sessions.addSession(user.username, sessionData);
 
     // Cleanup old expired/revoked sessions (fire-and-forget, non-blocking)
-    dbStore.users.cleanupExpiredSessions(user.username).catch(() => {});
+    dbStore.sessions.cleanupExpiredSessions(user.username).catch(() => {});
 
     // Set HttpOnly refresh token cookie
     res.cookie('refreshToken', refreshToken, {
@@ -249,10 +249,10 @@ export const signup = async (req, res, next) => {
       expiresAt,
       revoked: false,
       deviceInfo: req.headers?.['user-agent'] || 'Web Browser',
-      accessCodeUnlockedUntil: null,
+      accessCodeUnlockedUntil: new Date(0),
     };
 
-    await dbStore.users.addSession(newUser.username, sessionData);
+    await dbStore.sessions.addSession(newUser.username, sessionData);
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
@@ -320,8 +320,8 @@ export const refresh = async (req, res, next) => {
       });
     }
 
-    const session = user.sessions?.find(s => s.sessionId === decoded.sessionId);
-    if (!session) {
+    const session = await dbStore.sessions.findBySessionId(decoded.sessionId);
+    if (!session || session.username.toLowerCase() !== user.username.toLowerCase()) {
       return res.status(401).json({
         success: false,
         message: 'Session not found. Please log in again.',
@@ -330,7 +330,7 @@ export const refresh = async (req, res, next) => {
 
     // Verify 24-hour inactivity window
     if (new Date(session.expiresAt) <= new Date()) {
-      await dbStore.users.revokeSession(user.username, session.sessionId);
+      await dbStore.sessions.revokeSession(user.username, session.sessionId);
       return res.status(401).json({
         success: false,
         message: 'Session expired due to 24 hours of inactivity. Please log in again.',
@@ -349,7 +349,7 @@ export const refresh = async (req, res, next) => {
     // Verify refresh token hash
     const providedHash = hashToken(rawRefresh);
     if (session.refreshTokenHash !== providedHash) {
-      await dbStore.users.revokeSession(user.username, session.sessionId);
+      await dbStore.sessions.revokeSession(user.username, session.sessionId);
       return res.status(401).json({
         success: false,
         message: 'Refresh token invalid or reuse detected. Session revoked.',
@@ -398,11 +398,11 @@ export const refresh = async (req, res, next) => {
     );
 
     const newHash = hashToken(newRefreshToken);
-    await dbStore.users.updateSession(user.username, session.sessionId, {
+    await dbStore.sessions.updateSession(user.username, session.sessionId, {
       refreshTokenHash: newHash,
     });
 
-    const { expiresAt } = await dbStore.users.touchSessionActivity(
+    const { expiresAt } = await dbStore.sessions.touchSessionActivity(
       user.username,
       session.sessionId
     );
@@ -449,9 +449,9 @@ export const verifyAccessCode = async (req, res, next) => {
       });
     }
 
-    // Lookup user by session
-    const user = await dbStore.users.findBySessionId(sessionId);
-    if (!user) {
+    // Lookup session directly from sessions collection, then load user
+    const session = await dbStore.sessions.findBySessionId(sessionId);
+    if (!session) {
       return res.status(401).json({
         success: false,
         message: 'No valid authenticated session found. Please log in with password.',
@@ -459,8 +459,8 @@ export const verifyAccessCode = async (req, res, next) => {
       });
     }
 
-    const session = user.sessions?.find(s => s.sessionId === sessionId);
-    if (!session) {
+    const user = await dbStore.users.findByUsername(session.username);
+    if (!user) {
       return res.status(401).json({
         success: false,
         message: 'No valid authenticated session found. Please log in with password.',
@@ -470,7 +470,7 @@ export const verifyAccessCode = async (req, res, next) => {
 
     // Primary 24-hour session validation: Must not be expired
     if (new Date(session.expiresAt) <= new Date()) {
-      await dbStore.users.revokeSession(user.username, sessionId);
+      await dbStore.sessions.revokeSession(user.username, sessionId);
       return res.status(401).json({
         success: false,
         message: 'Primary session expired due to 24 hours of inactivity. Access code cannot restore expired sessions. Please log in with username and password.',
@@ -542,7 +542,7 @@ export const verifyAccessCode = async (req, res, next) => {
     // CRITICAL: Unlock application for 1 hour.
     // The access code must NOT extend or refresh the primary 24-hour authentication session!
     const accessCodeUnlockedUntil = new Date(Date.now() + 60 * 60 * 1000); // Exactly 1 hour
-    await dbStore.users.setSessionAccessCodeUnlock(user.username, sessionId, accessCodeUnlockedUntil);
+    await dbStore.sessions.setSessionAccessCodeUnlock(user.username, sessionId, accessCodeUnlockedUntil);
 
     // Generate a fresh 24h access token for subsequent API calls
     const newAccessToken = jwt.sign(
@@ -600,7 +600,7 @@ export const enableAccessCode = async (req, res, next) => {
     const unlockUntil = new Date(Date.now() + 60 * 60 * 1000);
     const sessionId = req.session?.sessionId;
     if (sessionId) {
-      await dbStore.users.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
+      await dbStore.sessions.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
     }
 
     res.status(200).json({
@@ -664,7 +664,7 @@ export const changeAccessCode = async (req, res, next) => {
     const unlockUntil = new Date(Date.now() + 60 * 60 * 1000);
     const sessionId = req.session?.sessionId;
     if (sessionId) {
-      await dbStore.users.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
+      await dbStore.sessions.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
     }
 
     res.status(200).json({
@@ -716,7 +716,7 @@ export const disableAccessCode = async (req, res, next) => {
 
     const sessionId = req.session?.sessionId;
     if (sessionId) {
-      await dbStore.users.setSessionAccessCodeUnlock(req.user.username, sessionId, null);
+      await dbStore.sessions.setSessionAccessCodeUnlock(req.user.username, sessionId, new Date(0));
     }
 
     res.status(200).json({
@@ -776,7 +776,7 @@ export const resetAccessCode = async (req, res, next) => {
     const unlockUntil = new Date(Date.now() + 60 * 60 * 1000);
     const sessionId = req.session?.sessionId;
     if (sessionId) {
-      await dbStore.users.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
+      await dbStore.sessions.setSessionAccessCodeUnlock(req.user.username, sessionId, unlockUntil);
     }
 
     res.status(200).json({
@@ -821,7 +821,7 @@ export const getSessionInfo = async (req, res, next) => {
         remainingHours,
         accessCodeEnabled: isAccessCodeEnabled,
         accessCodeLocked: isAccessCodeLocked,
-        accessCodeUnlockedUntil,
+        accessCodeUnlockedUntil: isAccessCodeUnlocked ? accessCodeUnlockedUntil : null,
         accessCodeRemainingMs,
         authStatus: isAccessCodeLocked ? 'ACCESS_CODE_REQUIRED' : 'AUTHENTICATED',
         username: req.user.username,
@@ -840,7 +840,7 @@ export const logout = async (req, res, next) => {
     const username = req.user?.username || req.body?.username;
 
     if (username && sessionId) {
-      await dbStore.users.revokeSession(username, sessionId);
+      await dbStore.sessions.revokeSession(username, sessionId);
     }
 
     res.clearCookie('refreshToken', {
@@ -892,7 +892,7 @@ export const getMe = async (req, res, next) => {
       success: true,
       authStatus,
       accessCodeLocked: isAccessCodeLocked,
-      accessCodeUnlockedUntil: session?.accessCodeUnlockedUntil || null,
+      accessCodeUnlockedUntil: isAccessCodeUnlocked ? session?.accessCodeUnlockedUntil : null,
       sessionExpiresAt: session?.expiresAt || null,
       sessionId: session?.sessionId || null,
       user: {

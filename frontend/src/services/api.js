@@ -83,6 +83,10 @@ export async function request(endpoint, options = {}, isRetry = false) {
       const newToken = refreshedAuth.slice(7);
       if (newToken) {
         localStorage.setItem('shaka_token', newToken);
+        localStorage.setItem(
+          'shaka_session_expires_at',
+          new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+        );
       }
     }
 
@@ -108,13 +112,24 @@ export async function request(endpoint, options = {}, isRetry = false) {
       }
 
       // 1. Session expired, revoked, or unauthenticated on protected endpoint -> Trigger session expired hook
+      // Do not treat credential/access-code validation 401s as session expiration unless explicitly flagged
+      const isCredentialCheckRoute =
+        endpoint === '/auth/verify-access-code' ||
+        endpoint === '/auth/change-password' ||
+        endpoint === '/auth/access-code/disable' ||
+        endpoint === '/auth/access-code/change';
+
       if (
         response.status === 401 &&
         endpoint !== '/auth/login' &&
         endpoint !== '/auth/signup' &&
         endpoint !== '/auth/refresh'
       ) {
-        if (data.sessionExpired || data.sessionRevoked || !data.tokenExpired) {
+        if (
+          data.sessionExpired ||
+          data.sessionRevoked ||
+          (!data.tokenExpired && !isCredentialCheckRoute)
+        ) {
           if (onSessionExpiredCallback) {
             onSessionExpiredCallback(data.message || 'Session expired or invalid. Please log in again.');
           }

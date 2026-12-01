@@ -1,12 +1,15 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
+import { Session, SESSION_CAP_LIMIT } from '../models/Session.js';
+import { config } from '../config/index.js';
 import { Transaction } from '../models/Transaction.js';
 import { BudgetCategory } from '../models/BudgetCategory.js';
 import { AdminPasswordResetRequest } from '../models/AdminPasswordResetRequest.js';
 // In-memory active fallback store (used only if MongoDB is unreachable)
 const memState = {
   users: [],
+  sessions: [],
   transactions: [],
   budgetCategories: [],
   adminPasswordResetRequests: [],
@@ -75,24 +78,11 @@ export const dbStore = {
         accessCodeHash: null,
         failedAccessCodeAttempts: 0,
         accessCodeLockoutUntil: null,
-        sessions: [],
         createdAt: nowIso,
         updatedAt: nowIso,
       };
       memState.users.push(memUser);
       return { ...memUser, toObject: () => ({ ...memUser }) };
-    },
-    findBySessionId: async (sessionId, opts = {}) => {
-      if (!sessionId) return null;
-      if (isDbConnected()) {
-        const query = User.findOne({ 'sessions.sessionId': sessionId });
-        if (opts.lean) {
-          query.lean().select('username name email role avatar profileImage accessCodeEnabled accessCodeHash sessions');
-        }
-        return query;
-      }
-      const match = memState.users.find(u => u.sessions?.some(s => s.sessionId === sessionId));
-      return match ? { ...match } : null;
     },
     updateProfile: async (currentUsername, { name, newUsername, profileImage, avatar }) => {
       const updates = {};
@@ -136,132 +126,6 @@ export const dbStore = {
       if (user) {
         user.password = newHash;
         user.updatedAt = new Date().toISOString();
-      }
-    },
-    addSession: async (username, sessionData) => {
-      if (isDbConnected()) {
-        await User.findOneAndUpdate(
-          { username },
-          { $push: { sessions: sessionData } }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user) {
-        if (!user.sessions) user.sessions = [];
-        user.sessions.push(sessionData);
-      }
-    },
-    updateSession: async (username, sessionId, updates) => {
-      if (isDbConnected()) {
-        const setQuery = {};
-        Object.entries(updates).forEach(([key, val]) => {
-          setQuery[`sessions.$.${key}`] = val;
-        });
-        await User.updateOne(
-          { username, 'sessions.sessionId': sessionId },
-          { $set: setQuery }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        const sess = user.sessions.find(s => s.sessionId === sessionId);
-        if (sess) {
-          Object.assign(sess, updates);
-        }
-      }
-    },
-    touchSessionActivity: async (username, sessionId) => {
-      const now = new Date();
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24-hour sliding window
-      if (isDbConnected()) {
-        await User.updateOne(
-          { username, 'sessions.sessionId': sessionId },
-          {
-            $set: {
-              'sessions.$.lastActivityAt': now,
-              'sessions.$.expiresAt': expiresAt,
-            },
-          }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        const sess = user.sessions.find(s => s.sessionId === sessionId);
-        if (sess) {
-          sess.lastActivityAt = now;
-          sess.expiresAt = expiresAt;
-        }
-      }
-      return { lastActivityAt: now, expiresAt };
-    },
-    setSessionAccessCodeUnlock: async (username, sessionId, unlockedUntil) => {
-      if (isDbConnected()) {
-        await User.updateOne(
-          { username, 'sessions.sessionId': sessionId },
-          {
-            $set: {
-              'sessions.$.accessCodeUnlockedUntil': unlockedUntil,
-            },
-          }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        const sess = user.sessions.find(s => s.sessionId === sessionId);
-        if (sess) {
-          sess.accessCodeUnlockedUntil = unlockedUntil;
-        }
-      }
-    },
-    revokeSession: async (username, sessionId) => {
-      if (isDbConnected()) {
-        await User.updateOne(
-          { username, 'sessions.sessionId': sessionId },
-          { $set: { 'sessions.$.revoked': true } }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        const sess = user.sessions.find(s => s.sessionId === sessionId);
-        if (sess) {
-          sess.revoked = true;
-        }
-      }
-    },
-    revokeAllSessions: async (username) => {
-      if (isDbConnected()) {
-        await User.updateOne(
-          { username },
-          { $set: { 'sessions.$[].revoked': true } }
-        );
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        user.sessions.forEach(s => {
-          s.revoked = true;
-        });
-      }
-    },
-    cleanupExpiredSessions: async (username) => {
-      const now = new Date();
-      if (isDbConnected()) {
-        await User.updateOne(
-          { username },
-          {
-            $pull: {
-              sessions: {
-                $or: [
-                  { expiresAt: { $lt: now } },
-                  { revoked: true },
-                ],
-              },
-            },
-          }
-        ).catch(() => {});
-      }
-      const user = memState.users.find(u => u.username.toLowerCase() === username.toLowerCase());
-      if (user && user.sessions) {
-        user.sessions = user.sessions.filter(s => !s.revoked && new Date(s.expiresAt) > now);
       }
     },
     updateAccessCode: async (username, { accessCodeEnabled, accessCodeHash }) => {
@@ -318,6 +182,123 @@ export const dbStore = {
       if (memUser) {
         memUser.failedAccessCodeAttempts = 0;
         memUser.accessCodeLockoutUntil = null;
+      }
+    },
+  },
+
+  // SESSIONS (Dedicated capped collection: max 60 docs)
+  sessions: {
+    findBySessionId: async (sessionId) => {
+      if (!sessionId) return null;
+      if (isDbConnected()) {
+        return Session.findOne({ sessionId }).lean();
+      }
+      const match = memState.sessions.find(s => s.sessionId === sessionId);
+      return match ? { ...match } : null;
+    },
+    addSession: async (username, sessionData) => {
+      const doc = {
+        ...sessionData,
+        username,
+        accessCodeUnlockedUntil: sessionData.accessCodeUnlockedUntil || new Date(0),
+      };
+      if (isDbConnected()) {
+        const created = await Session.create(doc);
+        return created.toObject();
+      }
+      memState.sessions.push(doc);
+      while (memState.sessions.length > SESSION_CAP_LIMIT) {
+        memState.sessions.shift();
+      }
+      return { ...doc };
+    },
+    updateSession: async (username, sessionId, updates) => {
+      if (isDbConnected()) {
+        await Session.updateOne(
+          { sessionId, username },
+          { $set: updates }
+        );
+        return;
+      }
+      const sess = memState.sessions.find(
+        s => s.sessionId === sessionId && s.username.toLowerCase() === username.toLowerCase()
+      );
+      if (sess) {
+        Object.assign(sess, updates);
+      }
+    },
+    touchSessionActivity: async (username, sessionId) => {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + config.sessionInactivityMs); // 24-hour sliding window
+      if (isDbConnected()) {
+        await Session.updateOne(
+          { sessionId, username },
+          { $set: { lastActivityAt: now, expiresAt } }
+        );
+      }
+      const sess = memState.sessions.find(
+        s => s.sessionId === sessionId && s.username.toLowerCase() === username.toLowerCase()
+      );
+      if (sess) {
+        sess.lastActivityAt = now;
+        sess.expiresAt = expiresAt;
+      }
+      return { lastActivityAt: now, expiresAt };
+    },
+    setSessionAccessCodeUnlock: async (username, sessionId, unlockedUntil) => {
+      const normalized = unlockedUntil || new Date(0);
+      if (isDbConnected()) {
+        await Session.updateOne(
+          { sessionId, username },
+          { $set: { accessCodeUnlockedUntil: normalized } }
+        );
+        return;
+      }
+      const sess = memState.sessions.find(
+        s => s.sessionId === sessionId && s.username.toLowerCase() === username.toLowerCase()
+      );
+      if (sess) {
+        sess.accessCodeUnlockedUntil = normalized;
+      }
+    },
+    revokeSession: async (username, sessionId) => {
+      if (isDbConnected()) {
+        await Session.updateOne(
+          { sessionId, username },
+          { $set: { revoked: true } }
+        );
+        return;
+      }
+      const sess = memState.sessions.find(
+        s => s.sessionId === sessionId && s.username.toLowerCase() === username.toLowerCase()
+      );
+      if (sess) {
+        sess.revoked = true;
+      }
+    },
+    revokeAllSessions: async (username) => {
+      if (isDbConnected()) {
+        await Session.updateMany(
+          { username },
+          { $set: { revoked: true } }
+        );
+        return;
+      }
+      memState.sessions.forEach(s => {
+        if (s.username.toLowerCase() === username.toLowerCase()) {
+          s.revoked = true;
+        }
+      });
+    },
+    cleanupExpiredSessions: async (username) => {
+      const now = new Date();
+      // MongoDB capped collections do not permit deleteMany; old docs are overwritten automatically at max=60.
+      if (!isDbConnected()) {
+        memState.sessions = memState.sessions.filter(
+          s =>
+            s.username.toLowerCase() !== username.toLowerCase() ||
+            (!s.revoked && new Date(s.expiresAt) > now)
+        );
       }
     },
   },

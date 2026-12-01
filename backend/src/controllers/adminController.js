@@ -500,7 +500,7 @@ export const completePasswordReset = async (req, res, next) => {
     await dbStore.users.updatePassword(request.requestingAdminUsername, hashedPassword);
 
     // Invalidate all existing sessions for the requesting admin
-    await dbStore.users.revokeAllSessions(request.requestingAdminUsername);
+    await dbStore.sessions.revokeAllSessions(request.requestingAdminUsername);
 
     // Invalidate the reset authorization and mark request completed
     await dbStore.adminPasswordResetRequests.update(requestId, {

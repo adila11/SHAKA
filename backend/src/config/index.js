@@ -19,6 +19,11 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || 'shaka_dev_only_secret_do_not_use_in_prod',
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || 'shaka_dev_only_refresh_secret_do_not_use_in_prod',
   jwtAlgorithm: 'HS256',
+  jwtAccessExpiresIn: '24h',
+  jwtRefreshExpiresIn: '24h',
+  sessionInactivityMs: 24 * 60 * 60 * 1000,
+  tokenRefreshIntervalSec: 15 * 60,
+  accessCodeUnlockMs: 60 * 60 * 1000,
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/shaka',
 };

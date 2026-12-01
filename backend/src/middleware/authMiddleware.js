@@ -19,20 +19,20 @@ export const protect = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+    decoded = jwt.verify(token, config.jwtSecret, { algorithms: [config.jwtAlgorithm] });
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
       const unverified = jwt.decode(token);
       if (unverified && unverified.sessionId) {
-        const user = await dbStore.users.findBySessionId(unverified.sessionId, { lean: true });
-        const session = user?.sessions?.find(s => s.sessionId === unverified.sessionId);
+        const session = await dbStore.sessions.findBySessionId(unverified.sessionId);
         if (session && !session.revoked && new Date(session.expiresAt) > new Date()) {
+          const user = await dbStore.users.findByUsername(session.username);
           return res.status(401).json({
             success: false,
             message: 'Access token expired. Refresh required.',
             tokenExpired: true,
             sessionId: unverified.sessionId,
-            accessCodeEnabled: Boolean(user.accessCodeEnabled),
+            accessCodeEnabled: Boolean(user?.accessCodeEnabled),
           });
         }
       }
@@ -50,9 +50,9 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    // 1. Validate primary 24-hour session from database
-    const user = await dbStore.users.findBySessionId(decoded.sessionId, { lean: true });
-    if (!user) {
+    // 1. Validate primary 24-hour session directly from sessions collection
+    const session = await dbStore.sessions.findBySessionId(decoded.sessionId);
+    if (!session) {
       return res.status(401).json({
         success: false,
         message: 'Not authorized, session not found',
@@ -60,8 +60,7 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    const session = user.sessions?.find(s => s.sessionId === decoded.sessionId);
-    if (!session || session.revoked) {
+    if (session.revoked) {
       return res.status(401).json({
         success: false,
         message: 'Session has been revoked or terminated. Please log in again.',
@@ -69,10 +68,36 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    // Validate 24-hour inactivity expiration
+    if (
+      decoded.username &&
+      session.username &&
+      decoded.username.toLowerCase() !== session.username.toLowerCase()
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authorized, session does not belong to authenticated user.',
+        sessionRevoked: true,
+      });
+    }
+
+    const userDoc = await dbStore.users.findByUsername(session.username);
+    if (!userDoc) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authorized, user not found',
+        sessionRevoked: true,
+      });
+    }
+    const user = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
+
+    // Validate 24-hour inactivity expiration (check both expiresAt and lastActivityAt)
     const now = new Date();
-    if (new Date(session.expiresAt) <= now) {
-      dbStore.users.revokeSession(user.username, decoded.sessionId).catch(() => {});
+    const inactivityExpired =
+      session.lastActivityAt &&
+      now.getTime() - new Date(session.lastActivityAt).getTime() >= config.sessionInactivityMs;
+
+    if (new Date(session.expiresAt) <= now || inactivityExpired) {
+      dbStore.sessions.revokeSession(user.username, decoded.sessionId).catch(() => {});
       return res.status(401).json({
         success: false,
         message: 'Session expired due to 24 hours of inactivity. Please log in again.',
@@ -81,15 +106,14 @@ export const protect = async (req, res, next) => {
     }
 
     // 2. Sliding 24-Hour Session Expiration: Reset 24-hour inactivity countdown
-    const touchPromise = dbStore.users.touchSessionActivity(user.username, decoded.sessionId);
-    touchPromise.then(({ expiresAt, lastActivityAt }) => {
-      session.lastActivityAt = lastActivityAt;
-      session.expiresAt = expiresAt;
-    }).catch(() => {});
+    const nextExpiresAt = new Date(now.getTime() + config.sessionInactivityMs);
+    session.lastActivityAt = now;
+    session.expiresAt = nextExpiresAt;
+    dbStore.sessions.touchSessionActivity(user.username, decoded.sessionId).catch(() => {});
 
     // Synchronize token expiration: If token age > 15 minutes, issue fresh 24h token in response header
     const tokenAgeSec = Math.floor(now.getTime() / 1000) - (decoded.iat || 0);
-    if (tokenAgeSec > 15 * 60) {
+    if (tokenAgeSec > config.tokenRefreshIntervalSec) {
       try {
         const refreshedToken = jwt.sign(
           {
@@ -100,7 +124,7 @@ export const protect = async (req, res, next) => {
             type: 'access',
           },
           config.jwtSecret,
-          { expiresIn: '24h', algorithm: 'HS256' }
+          { expiresIn: config.jwtAccessExpiresIn, algorithm: config.jwtAlgorithm }
         );
         res.setHeader('Authorization', `Bearer ${refreshedToken}`);
       } catch {
