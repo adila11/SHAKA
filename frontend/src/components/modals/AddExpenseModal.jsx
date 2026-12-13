@@ -32,7 +32,7 @@ const toFormattedDates = (dateObj) => {
 };
 
 export default function AddExpenseModal() {
-  const { isAddExpenseModalOpen, setIsAddExpenseModalOpen, addExpense, setCurrentScreen, availableCategories } = useFinance();
+  const { isAddExpenseModalOpen, setIsAddExpenseModalOpen, addExpense, setCurrentScreen, availableCategories, currentUser } = useFinance();
   const { isDark } = useTheme();
 
   // Only show existing categories; if none exist, show 'None'
@@ -43,6 +43,7 @@ export default function AddExpenseModal() {
   const [amount, setAmount] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [description, setDescription] = useState('');
+  const [isBoth, setIsBoth] = useState(false);
 
   const activeCategory = (selectedCategory && displayedCategories.some(c => c.name.toLowerCase() === selectedCategory.toLowerCase()))
     ? selectedCategory
@@ -129,6 +130,7 @@ export default function AddExpenseModal() {
       const res = await addExpense(dataToSend);
 
       if (res?.success) {
+        setIsBoth(false);
         setIsAddExpenseModalOpen(false);
         setIsAuthModalOpen(false);
         setPendingExpenseData(null);
@@ -173,6 +175,7 @@ export default function AddExpenseModal() {
       date: shortDate,
       fullDate,
       time: dateOption === 'today' ? 'Just now' : '12:00 PM',
+      isBoth,
     };
 
     if (numAmount > 7000) {
@@ -473,6 +476,32 @@ export default function AddExpenseModal() {
               </p>
             )}
           </div>
+
+          {/* Tick for Both Option */}
+          <label
+            className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+              isBoth
+                ? 'bg-[#c9b27c]/10 border-[#c9b27c]/50'
+                : isDark
+                ? 'bg-[#0e0e10] border-[#26262b] hover:border-[#383840]'
+                : 'bg-[#f6f5f2] border-[#e5e3dc] hover:border-[#c9b27c]/50'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <input
+                type="checkbox"
+                checked={isBoth}
+                onChange={(e) => setIsBoth(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#c9b27c] cursor-pointer shrink-0"
+              />
+              <span className={`font-semibold truncate ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
+                Tick for Both
+              </span>
+            </div>
+            <span className={`text-[11px] font-mono font-semibold shrink-0 ${isBoth ? 'text-[#c9b27c]' : 'text-[#8a8a93]'}`}>
+              Saved as: {isBoth ? 'Both' : (currentUser?.name || currentUser?.username || 'You')}
+            </span>
+          </label>
 
           {/* Submit Button */}
           <button

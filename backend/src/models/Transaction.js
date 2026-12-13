@@ -13,6 +13,8 @@ const transactionSchema = new mongoose.Schema(
     amount: { type: Number, required: true },
     type: { type: String, enum: ['expense', 'income'], default: 'expense', required: true },
     isSplit: { type: Boolean, default: true },
+    addedBy: { type: String, trim: true, default: '' },
+    addedByUsername: { type: String, trim: true, default: '' },
   },
   {
     timestamps: true,
@@ -23,6 +25,7 @@ transactionSchema.index({ category: 1 });
 transactionSchema.index({ createdAt: -1 });
 transactionSchema.index({ type: 1, category: 1, date: -1 });
 transactionSchema.index({ categoryId: 1 });
+transactionSchema.index({ addedBy: 1 });
 
 export const Transaction = mongoose.model('Transaction', transactionSchema);
 

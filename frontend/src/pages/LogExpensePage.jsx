@@ -56,6 +56,7 @@ export default function LogExpensePage() {
     addExpense,
     availableCategories,
     setCurrentScreen,
+    currentUser,
   } = useFinance();
   const { isDark } = useTheme();
 
@@ -74,6 +75,7 @@ export default function LogExpensePage() {
     ? selectedCategory
     : displayedCategories[0].name;
   const [description, setDescription] = useState('');
+  const [isBoth, setIsBoth] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -332,6 +334,7 @@ export default function LogExpensePage() {
         });
         setAmount('');
         setDescription('');
+        setIsBoth(false);
         setPendingExpenseData(null);
         setIsAuthModalOpen(false);
 
@@ -388,6 +391,7 @@ export default function LogExpensePage() {
       date: shortDate,
       fullDate,
       time: dateOption === 'today' ? 'Just now' : '12:00 PM',
+      isBoth,
     };
 
     // ₹7,000 threshold check: triggers security authorization modal if exceeded
@@ -559,6 +563,22 @@ export default function LogExpensePage() {
                       </div>
                       <p className="text-[10px] text-[#8a8a93] flex items-center gap-1.5 mt-0.5 flex-wrap">
                         <CategoryBadge category={tx.category} customColor={tx.categoryColor} />
+                        {tx.addedBy && (
+                          <>
+                            <span>•</span>
+                            <span
+                              className={`font-semibold px-1.5 py-0.2 rounded-full border ${
+                                tx.addedBy === 'Both'
+                                  ? 'bg-[#c9b27c]/15 text-[#c9b27c] border-[#c9b27c]/30'
+                                  : isDark
+                                  ? 'bg-[#202024] text-[#e8e8ea] border-[#26262b]'
+                                  : 'bg-[#f6f5f2] text-[#18181b] border-[#e5e3dc]'
+                              }`}
+                            >
+                              {tx.addedBy}
+                            </span>
+                          </>
+                        )}
                         <span>•</span>
                         <span>{tx.time || '12:00 PM'}</span>
                       </p>
@@ -876,6 +896,32 @@ export default function LogExpensePage() {
                   </button>
                 </div>
               </div>
+
+              {/* Both / Spender Attribution Option */}
+              <label
+                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                  isBoth
+                    ? 'bg-[#c9b27c]/10 border-[#c9b27c]/50'
+                    : isDark
+                    ? 'bg-[#0e0e10] border-[#26262b] hover:border-[#383840]'
+                    : 'bg-[#f6f5f2] border-[#e5e3dc] hover:border-[#c9b27c]/50'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isBoth}
+                    onChange={(e) => setIsBoth(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#c9b27c] cursor-pointer shrink-0"
+                  />
+                  <span className={`font-semibold truncate ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
+                    Tick for Both
+                  </span>
+                </div>
+                <span className={`text-[11px] font-mono font-semibold shrink-0 ${isBoth ? 'text-[#c9b27c]' : 'text-[#8a8a93]'}`}>
+                  Saved as: {isBoth ? 'Both' : (currentUser?.name || currentUser?.username || 'You')}
+                </span>
+              </label>
 
               {/* Feedback Alert */}
               {feedback && (

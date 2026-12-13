@@ -700,7 +700,103 @@ export function FinanceProvider({ children }) {
         }
       });
     return totals;
-  }, [transactions]);
+  }, [currentMonthTransactions]);
+
+  // Spender & contributor breakdown for the current month (User 1, User 2, Both)
+  const spenderBreakdown = useMemo(() => {
+    const monthExpenses = currentMonthTransactions.filter(t => t.type !== 'income');
+    const bucketMap = new Map();
+
+    const ensureBucket = (key, label, username = '', isBoth = false) => {
+      if (!bucketMap.has(key)) {
+        bucketMap.set(key, {
+          key,
+          label,
+          username,
+          isBoth,
+          totalAmount: 0,
+          count: 0,
+          percentage: 0,
+        });
+      }
+      return bucketMap.get(key);
+    };
+
+    const members = householdMembers && householdMembers.length > 0
+      ? householdMembers
+      : (currentUser ? [currentUser] : []);
+
+    members.forEach((m) => {
+      const uname = (m.username || '').toLowerCase();
+      const displayName = m.name || m.username || 'Member';
+      ensureBucket(`user:${uname || displayName.toLowerCase()}`, displayName, m.username || '', false);
+    });
+
+    ensureBucket('both', 'Both', 'both', true);
+
+    monthExpenses.forEach((tx) => {
+      const rawAdded = (tx.addedBy || '').trim();
+      const rawUname = (tx.addedByUsername || '').trim().toLowerCase();
+      const amt = Number(tx.amount || 0);
+
+      if (rawAdded.toLowerCase() === 'both' || rawUname === 'both') {
+        const b = ensureBucket('both', 'Both', 'both', true);
+        b.totalAmount += amt;
+        b.count += 1;
+        return;
+      }
+
+      if (!rawAdded && !rawUname) {
+        return;
+      }
+
+      const matchedMember = members.find(
+        m =>
+          (rawUname && m.username && m.username.toLowerCase() === rawUname) ||
+          (rawAdded && m.name && m.name.toLowerCase() === rawAdded.toLowerCase()) ||
+          (rawAdded && m.username && m.username.toLowerCase() === rawAdded.toLowerCase())
+      );
+
+      if (matchedMember) {
+        const key = `user:${(matchedMember.username || matchedMember.name || '').toLowerCase()}`;
+        const b = ensureBucket(key, matchedMember.name || matchedMember.username, matchedMember.username || '', false);
+        b.totalAmount += amt;
+        b.count += 1;
+      } else {
+        const fallbackKey = `user:${(rawUname || rawAdded).toLowerCase()}`;
+        const b = ensureBucket(fallbackKey, rawAdded || rawUname, rawUname, false);
+        b.totalAmount += amt;
+        b.count += 1;
+      }
+    });
+
+    const entries = Array.from(bucketMap.values()).map((b) => ({
+      ...b,
+      percentage: totalExpense > 0 ? Number(((b.totalAmount / totalExpense) * 100).toFixed(1)) : 0,
+    }));
+
+    // Rank highest spender and highest entry count across individual users & Both
+    const activeEntries = entries.filter(e => e.totalAmount > 0 || e.count > 0);
+    const individualEntries = activeEntries.filter(e => !e.isBoth);
+
+    const topSpender = activeEntries.length > 0
+      ? [...activeEntries].sort((a, b) => b.totalAmount - a.totalAmount)[0]
+      : null;
+    const topIndividualSpender = individualEntries.length > 0
+      ? [...individualEntries].sort((a, b) => b.totalAmount - a.totalAmount)[0]
+      : null;
+    const topAdder = activeEntries.length > 0
+      ? [...activeEntries].sort((a, b) => b.count - a.count)[0]
+      : null;
+
+    return {
+      entries,
+      topSpender,
+      topIndividualSpender,
+      topAdder,
+      totalMonthExpensesCount: monthExpenses.length,
+    };
+  }, [currentMonthTransactions, householdMembers, currentUser, totalExpense]);
 
   // Add Expense to shared backend ledger with Optimistic UI & Automatic Rollback
   const addExpense = async ({
@@ -711,6 +807,7 @@ export function FinanceProvider({ children }) {
     fullDate,
     time = 'Just now',
     type = 'expense',
+    isBoth = false,
     authorizationToken,
   }) => {
     const numAmount = Number(amount);
@@ -729,6 +826,9 @@ export function FinanceProvider({ children }) {
     const defaultFullDate = `${shortMonth} ${String(currentDay).padStart(2, '0')}, ${currentYear}`;
     const txCategory = category || 'Food';
     const catColor = budgetCategories.find(c => c.name.toLowerCase() === txCategory.toLowerCase())?.color || '#c9b27c';
+    const actorName = (currentUser?.name || currentUser?.username || 'Member').trim();
+    const addedBy = isBoth ? 'Both' : actorName;
+    const addedByUsername = isBoth ? 'both' : (currentUser?.username || '');
 
     const tempId = `temp-tx-${Date.now()}`;
     const optimisticTx = {
@@ -742,6 +842,8 @@ export function FinanceProvider({ children }) {
       time: time || 'Just now',
       type: type || 'expense',
       isSplit: true,
+      addedBy,
+      addedByUsername,
       isOptimistic: true,
       createdAt: new Date().toISOString(),
     };
@@ -760,6 +862,8 @@ export function FinanceProvider({ children }) {
         time,
         type: type || 'expense',
         isSplit: true,
+        isBoth: Boolean(isBoth),
+        addedBy,
         authorizationToken,
       });
 
@@ -1461,6 +1565,7 @@ export function FinanceProvider({ children }) {
         todaySpent,
         todayLogsCount,
         categoryTotals,
+        spenderBreakdown,
         daysRemaining,
         daysPassed,
         totalDaysInMonth,

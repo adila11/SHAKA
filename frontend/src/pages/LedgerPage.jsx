@@ -11,9 +11,10 @@ import { sortTransactionsNewestFirst, getTxCalendarTimestamp } from '../utils/tr
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function LedgerPage() {
-  const { transactions, setCurrentScreen, availableCategories, isLoading } = useFinance();
+  const { transactions, setCurrentScreen, availableCategories, isLoading, spenderBreakdown } = useFinance();
   const { isDark } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedAddedBy, setSelectedAddedBy] = useState('All');
 
   // Default strictly to the current calendar month & year
   const [selectedPeriod, setSelectedPeriod] = useState(() => {
@@ -71,17 +72,22 @@ export default function LedgerPage() {
     return monthTransactions.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
   }, [monthTransactions]);
 
-  // 2. Apply search & category filters within the selected month, sorted newest-first
+  // 2. Apply search, category & addedBy filters within the selected month, sorted newest-first
   const filteredTransactions = useMemo(() => {
+    const q = searchQuery.toLowerCase();
     const list = monthTransactions.filter((tx) => {
       const matchesSearch =
-        tx.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        tx.category.toLowerCase().includes(searchQuery.toLowerCase());
+        tx.description.toLowerCase().includes(q) ||
+        tx.category.toLowerCase().includes(q) ||
+        (tx.addedBy && tx.addedBy.toLowerCase().includes(q));
       const matchesCategory = selectedCategory === 'All' || tx.category.toLowerCase() === selectedCategory.toLowerCase();
-      return matchesSearch && matchesCategory;
+      const matchesAddedBy =
+        selectedAddedBy === 'All' ||
+        (tx.addedBy && tx.addedBy.toLowerCase() === selectedAddedBy.toLowerCase());
+      return matchesSearch && matchesCategory && matchesAddedBy;
     });
     return sortTransactionsNewestFirst(list);
-  }, [monthTransactions, searchQuery, selectedCategory]);
+  }, [monthTransactions, searchQuery, selectedCategory, selectedAddedBy]);
 
   const filteredTotal = useMemo(() => {
     return filteredTransactions.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
@@ -168,7 +174,7 @@ export default function LedgerPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search description, member, or category..."
+              placeholder="Search description, person, or category..."
               className={`w-full h-10 pl-9 pr-4 rounded-xl border text-xs outline-none focus:border-[#c9b27c] transition-colors ${
                 isDark
                   ? 'bg-[#0e0e10] border-[#26262b] text-[#e8e8ea]'
@@ -215,6 +221,29 @@ export default function LedgerPage() {
             ))}
           </div>
         </div>
+
+        {/* Added By Filter Pills (User 1, User 2, Both) */}
+        <div className="mt-3 pt-3 border-t border-[#26262b]/30 flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a8a93] mr-1">
+            Added By:
+          </span>
+          {['All', ...(spenderBreakdown?.entries || []).map(e => e.label)].map((nameOption) => (
+            <button
+              key={nameOption}
+              type="button"
+              onClick={() => setSelectedAddedBy(nameOption)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
+                selectedAddedBy === nameOption
+                  ? 'bg-[#c9b27c]/20 border-[#c9b27c] text-[#c9b27c]'
+                  : isDark
+                  ? 'bg-[#0e0e10] border-[#26262b] text-[#8a8a93] hover:text-[#e8e8ea]'
+                  : 'bg-[#f6f5f2] border-[#e5e3dc] text-[#71717a] hover:text-[#18181b]'
+              }`}
+            >
+              {nameOption}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Main Ledger Table (Desktop & Tablet) */}
@@ -235,6 +264,7 @@ export default function LedgerPage() {
               >
                 <th className="py-3.5 px-4">Date</th>
                 <th className="py-3.5 px-4">Category</th>
+                <th className="py-3.5 px-4">Added By</th>
                 <th className="py-3.5 px-4">Description</th>
                 <th className="py-3.5 px-4 text-right">Amount</th>
               </tr>
@@ -249,13 +279,14 @@ export default function LedgerPage() {
                   <tr key={i} className="py-3">
                     <td className="py-3.5 px-4"><Skeleton className="w-20 h-4" /></td>
                     <td className="py-3.5 px-4"><Skeleton className="w-16 h-5 rounded-full" /></td>
+                    <td className="py-3.5 px-4"><Skeleton className="w-16 h-5 rounded-full" /></td>
                     <td className="py-3.5 px-4"><Skeleton className="w-48 h-4" /></td>
                     <td className="py-3.5 px-4 text-right"><Skeleton className="w-20 h-4 ml-auto" /></td>
                   </tr>
                 ))
               ) : filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs text-[#8a8a93]">
+                  <td colSpan={5} className="py-8 text-center text-xs text-[#8a8a93]">
                     No transactions found for {selectedMonthLabel}.
                   </td>
                 </tr>
@@ -272,6 +303,21 @@ export default function LedgerPage() {
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <CategoryBadge category={tx.category} customColor={tx.categoryColor} />
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          tx.addedBy === 'Both'
+                            ? 'bg-[#c9b27c]/15 text-[#c9b27c] border-[#c9b27c]/30'
+                            : tx.addedBy
+                            ? isDark
+                              ? 'bg-[#202024] text-[#e8e8ea] border-[#26262b]'
+                              : 'bg-[#f6f5f2] text-[#18181b] border-[#e5e3dc]'
+                            : 'bg-transparent text-[#8a8a93] border-transparent'
+                        }`}
+                      >
+                        {tx.addedBy || '—'}
+                      </span>
                     </td>
                     <td className={`py-3 px-4 font-medium ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
                       {tx.description}
@@ -308,6 +354,29 @@ export default function LedgerPage() {
               {isLoading ? <Skeleton className="w-24 h-6" /> : formatCurrency(filteredTotal)}
             </span>
           </div>
+        </div>
+
+        {/* Added By Filter Pills (User 1, User 2, Both) */}
+        <div className="mt-3 pt-3 border-t border-[#26262b]/30 flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8a8a93] mr-1">
+            Added By:
+          </span>
+          {['All', ...(spenderBreakdown?.entries || []).map(e => e.label)].map((nameOption) => (
+            <button
+              key={nameOption}
+              type="button"
+              onClick={() => setSelectedAddedBy(nameOption)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
+                selectedAddedBy === nameOption
+                  ? 'bg-[#c9b27c]/20 border-[#c9b27c] text-[#c9b27c]'
+                  : isDark
+                  ? 'bg-[#0e0e10] border-[#26262b] text-[#8a8a93] hover:text-[#e8e8ea]'
+                  : 'bg-[#f6f5f2] border-[#e5e3dc] text-[#71717a] hover:text-[#18181b]'
+              }`}
+            >
+              {nameOption}
+            </button>
+          ))}
         </div>
       </div>
     </div>

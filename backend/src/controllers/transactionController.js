@@ -224,6 +224,8 @@ export const createTransaction = async (req, res, next) => {
       date = 'Nov 22',
       time = 'Just now',
       isSplit = true,
+      isBoth = false,
+      addedBy: requestedAddedBy,
       authorizationToken,
     } = req.body;
 
@@ -335,6 +337,9 @@ export const createTransaction = async (req, res, next) => {
     }
 
     const nowIso = new Date().toISOString();
+    const actorName = (req.user?.name || req.user?.username || 'Member').trim();
+    const markAsBoth =
+      Boolean(isBoth) || String(requestedAddedBy || '').trim().toLowerCase() === 'both';
 
     const newTx = {
       id: `tx-${Date.now()}`,
@@ -346,6 +351,8 @@ export const createTransaction = async (req, res, next) => {
       description: trimmedDesc,
       amount: numAmount,
       isSplit: Boolean(isSplit),
+      addedBy: markAsBoth ? 'Both' : actorName,
+      addedByUsername: markAsBoth ? 'both' : (req.user?.username || ''),
       type: req.body.type === 'income' ? 'income' : 'expense',
       createdAt: nowIso,
       updatedAt: nowIso,

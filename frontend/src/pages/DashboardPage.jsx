@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, Calendar, ShieldAlert, UserCheck } from 'lucide-react';
+import { ArrowRight, Plus, Calendar, ShieldAlert, UserCheck, Users, Crown } from 'lucide-react';
 import MonthlyLimitWidget from '../components/widgets/MonthlyLimitWidget';
 import DonutSpendWidget from '../components/widgets/DonutSpendWidget';
 import StatCardsWidget from '../components/widgets/StatCardsWidget';
@@ -15,6 +15,7 @@ export default function DashboardPage() {
     currentUser,
     currentMonthTransactions,
     budgetCategories,
+    spenderBreakdown,
     totalSpent,
     monthlyLimit,
     daysPassed,
@@ -211,6 +212,105 @@ export default function DashboardPage() {
           </div>
 
           <DonutSpendWidget />
+
+          {/* Who Spent More & Added More Tracker (User 1, User 2, Both) */}
+          <div
+            className={`p-5 rounded-2xl border transition-colors shadow-sm ${
+              isDark ? 'bg-[#17171a] border-[#26262b]' : 'bg-white border-[#e5e3dc]'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-[#26262b]/60">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#c9b27c]/15 text-[#c9b27c] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className={`text-sm font-bold tracking-tight ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
+                    Spending &amp; Activity by Person
+                  </h3>
+                  <p className={`text-[11px] ${isDark ? 'text-[#8a8a93]' : 'text-[#71717a]'}`}>
+                    Who spent more &amp; added more in {monthName} (shared budget)
+                  </p>
+                </div>
+              </div>
+
+              {spenderBreakdown?.topSpender && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#c9b27c]/15 border border-[#c9b27c]/30 text-[#c9b27c] text-[11px] font-bold self-start sm:self-auto">
+                  <Crown className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {spenderBreakdown.topIndividualSpender
+                      ? `${spenderBreakdown.topIndividualSpender.label} spent more`
+                      : `${spenderBreakdown.topSpender.label} leads`}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {isLoading ? (
+              <div className="space-y-3">
+                <Skeleton className="w-full h-12 rounded-xl" />
+                <Skeleton className="w-full h-12 rounded-xl" />
+                <Skeleton className="w-full h-12 rounded-xl" />
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {(spenderBreakdown?.entries || []).map((entry) => {
+                  const isTopSpender =
+                    spenderBreakdown?.topSpender?.key === entry.key && entry.totalAmount > 0;
+                  const isTopAdder =
+                    spenderBreakdown?.topAdder?.key === entry.key && entry.count > 0;
+
+                  return (
+                    <div
+                      key={entry.key}
+                      className={`p-3 rounded-xl border transition-colors ${
+                        isTopSpender
+                          ? 'border-[#c9b27c]/50 bg-[#c9b27c]/5'
+                          : isDark
+                          ? 'bg-[#0e0e10] border-[#26262b]'
+                          : 'bg-[#f6f5f2] border-[#e5e3dc]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`text-xs font-bold truncate ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
+                            {entry.label}
+                          </span>
+                          {isTopSpender && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#c9b27c]/20 text-[#c9b27c] border border-[#c9b27c]/30">
+                              Spent More
+                            </span>
+                          )}
+                          {isTopAdder && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#8fb39a]/20 text-[#8fb39a] border border-[#8fb39a]/30">
+                              Added Most
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-xs shrink-0">
+                          <span className={`text-[11px] ${isDark ? 'text-[#8a8a93]' : 'text-[#71717a]'}`}>
+                            {entry.count} {entry.count === 1 ? 'entry' : 'entries'}
+                          </span>
+                          <span className={`font-extrabold ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
+                            {formatCurrency(entry.totalAmount)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-[#26262b]' : 'bg-[#e5e3dc]'}`}>
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${Math.min(100, entry.percentage)}%`,
+                            backgroundColor: entry.isBoth ? '#8fb39a' : isTopSpender ? '#c9b27c' : '#d4a359',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right Column (5 cols on desktop): Recent Shared Ledger Feed */}
@@ -271,8 +371,20 @@ export default function DashboardPage() {
                         <p className={`text-xs font-bold truncate ${isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'}`}>
                           {tx.description}
                         </p>
-                        <p className="text-[11px] text-[#8a8a93] flex items-center gap-2 mt-0.5">
+                        <p className="text-[11px] text-[#8a8a93] flex items-center gap-1.5 mt-0.5 flex-wrap">
                           <span>{tx.date}</span>
+                          {tx.addedBy && (
+                            <>
+                              <span>•</span>
+                              <span
+                                className={`font-semibold ${
+                                  tx.addedBy === 'Both' ? 'text-[#c9b27c]' : isDark ? 'text-[#e8e8ea]' : 'text-[#18181b]'
+                                }`}
+                              >
+                                {tx.addedBy}
+                              </span>
+                            </>
+                          )}
                           <span>•</span>
                           <CategoryBadge category={tx.category} customColor={tx.categoryColor} />
                         </p>

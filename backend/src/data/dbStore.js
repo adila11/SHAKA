@@ -322,6 +322,7 @@ export const dbStore = {
           query.$or = [
             { description: { $regex: filter.search, $options: 'i' } },
             { category: { $regex: filter.search, $options: 'i' } },
+            { addedBy: { $regex: filter.search, $options: 'i' } },
           ];
         }
         const dbList = await Transaction.find(query).lean();
@@ -342,7 +343,8 @@ export const dbStore = {
           list = list.filter(
             t =>
               t.description.toLowerCase().includes(q) ||
-              t.category.toLowerCase().includes(q)
+              t.category.toLowerCase().includes(q) ||
+              (t.addedBy && t.addedBy.toLowerCase().includes(q))
           );
         }
       }
